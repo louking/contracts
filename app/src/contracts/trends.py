@@ -80,6 +80,28 @@ def calculateTrend(thisyearsships):
         for s in thisyearsships:
             current_app.logger.debug(f'calculateTrend(): race="{s.race.race}" year={s.raceyear} client="{s.client.client}" trend={s.trend} id={s.id}')
 
+def render_sponsorship_errors(conflict_list=None, missing_race_date_list=None):
+    """generate html for sponsorship errors
+
+    Args:
+        conflict_list (list): list of dominate li tags with state conflicts
+        missing_race_date_list (list): list of dominate li tags for sponsorships without a race date
+
+    Returns:
+        str: html to be shown to user
+    """
+    error_d = div()
+    with error_d:
+        if conflict_list:
+            p('Sponsor client with multiple sponsorships found to have inconsistent states -- if not fixed, Sponsorship Summary view may show invalid results')
+            ul(conflict_list)
+        if missing_race_date_list:
+            p('Contract was not sent -- no race date is defined for the race and year:')
+            ul(missing_race_date_list)
+    error_html = error_d.render()
+    return error_html
+
+
 def render_sponsorship_conflicts(error_list):
     """generate html for sponsorship conflicts
 

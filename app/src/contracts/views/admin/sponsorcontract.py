@@ -17,7 +17,7 @@ from contracts.dbmodel import SponsorRaceVbl
 from contracts.dbmodel import Contract, ContractType, TemplateType
 from contracts.dbmodel import STATE_COMMITTED, SPONSORRACE_CC_SEPARATOR
 from .common import CLIENT_EMAIL_SEPARATOR
-from ...trends import check_sponsorship_conflicts, render_sponsorship_conflicts
+from ...trends import check_sponsorship_conflicts, render_sponsorship_conflicts, render_sponsorship_errors
 from contracts.contractmanager import ContractManager
 from loutilities.flask_helpers.mailer import sendmail
 from contracts.helpers import make_runsignup_client
@@ -25,6 +25,7 @@ from contracts.trends import calculateTrend
 
 from loutilities.tables import DbCrudApiRolePermissions, get_request_data
 from loutilities.timeu import asctime
+from dominate.tags import li
 
 dt = asctime('%Y-%m-%d')
 humandt = asctime('%B %d, %Y')
@@ -61,6 +62,7 @@ class SponsorContract(DbCrudApiRolePermissions):
 
         # set up to check to see if any errors introduced
         error_list = []
+        missing_racedate_errors = []
         
         # set up to track additional responses
         rowids = [i['rowid'] for i in self._responsedata]
@@ -78,6 +80,13 @@ class SponsorContract(DbCrudApiRolePermissions):
 
             # the following can be true only for put() [edit] method
             if 'addlaction' in form and form['addlaction'] in ['sendcontract', 'resendcontract']:
+                # a contract cannot be built without the race date for this race and year
+                racedate = SponsorRaceDate.query.filter_by(race_id=thissponsorship.race.id, raceyear=thissponsorship.raceyear).one_or_none()
+                if not racedate:
+                    missing_racedate_errors.append(li('{} ({}) {}: race date not defined for {}'.format(
+                        thissponsorship.client.client, thissponsorship.race.race, thissponsorship.raceyear, thissponsorship.race.race)))
+                    continue
+
                 folderid = current_app.config['CONTRACTS_DB_FOLDER']
 
                 # need an instance of contract manager to take care of saving the contract
@@ -86,8 +95,6 @@ class SponsorContract(DbCrudApiRolePermissions):
                                      driveFolderId=folderid,
                                      doctype='html',
                                      )
-
-                racedate = SponsorRaceDate.query.filter_by(race_id=thissponsorship.race.id, raceyear=thissponsorship.raceyear).one()
 
                 # bring in subrecords
                 garbage = thissponsorship.race
@@ -206,7 +213,6 @@ class SponsorContract(DbCrudApiRolePermissions):
                 mergefields['downloadcontracturl'] = 'https://docs.google.com/document/d/{}/export?format=pdf'.format(docid)
                 # need to bring in full path for email, so use url_root
                 # mergefields['_race_'] = sponsordb.race.race
-                racedate = SponsorRaceDate.query.filter_by(race_id=thissponsorship.race.id, raceyear=thissponsorship.raceyear).one()
                 mergefields['_racedate_'] = humandt.dt2asc(dt.asc2dt(racedate.racedate))
                 mergefields['_coupondate_'] = variables['_coupondate_']
                 mergefields['_couponcount_'] = couponcount
@@ -249,6 +255,6 @@ class SponsorContract(DbCrudApiRolePermissions):
             error_list += check_sponsorship_conflicts(thesesponsorships)
         
         # flag any errors introduced
-        if error_list:
-            self.responsekeys['popup'] = render_sponsorship_conflicts(error_list)
+        if error_list or missing_racedate_errors:
+            self.responsekeys['popup'] = render_sponsorship_errors(error_list, missing_racedate_errors)
 
