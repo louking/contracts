@@ -110,6 +110,22 @@ if ( ['/admin/sponsorships'].includes(location.pathname) ) {
         // initialize filters
         fltr_init();
 
+        // on create, the server returns the created row first, followed by partial rows {rowid, trend} for
+        // related sponsorships. For edit, Editor merges partial rows into the existing rows, but for create it
+        // adds every returned row to the table, so remove the partial rows and merge them here.
+        // Editor redraws the table after this event
+        editor.on('postSubmit', function( e, json, data, action ) {
+            if (action !== 'create' || !json || !json.data) return;
+            json.data.splice(1).forEach(function(related) {
+                var row = _dt_table.row(function(idx, rowdata) {
+                    return rowdata.rowid == related.rowid;
+                });
+                if (row.any()) {
+                    row.data($.extend({}, row.data(), related));
+                }
+            });
+        });
+
         // check for needed popup after editing
         editor.on('postEdit', function( e, json, data, id ) {
             if (json.popup != undefined) {
